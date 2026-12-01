@@ -17,10 +17,10 @@ export async function getSalesOffline(filters?: {
       await db.sales.clear();
       const dbSales: DBSale[] = response.data.map(s => ({
         id: s.id,
-        customerId: s.customerId,
+        customerId: s.customerId ?? undefined,
         totalAmount: s.totalAmount.toString(),
         status: s.status,
-        paymentMethod: s.paymentMethod,
+        paymentMethod: s.paymentMethod ?? undefined,
         saleDate: s.saleDate,
         notes: s.notes || '',
         createdAt: s.createdAt,
@@ -55,12 +55,12 @@ export async function getSalesOffline(filters?: {
 
   const apiSales: APISale[] = sales.map(s => ({
     id: s.id!,
-    customerId: s.customerId,
+    customerId: s.customerId ?? null,
     totalAmount: s.totalAmount,
     status: s.status as 'pending' | 'completed' | 'cancelled',
-    paymentMethod: s.paymentMethod,
+    paymentMethod: s.paymentMethod ?? null,
     saleDate: s.saleDate,
-    notes: s.notes,
+    notes: s.notes ?? null,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
     customerName: null,
@@ -141,12 +141,12 @@ export async function createSaleOffline(payload: CreateSalePayload): Promise<{ d
       if (synced) {
         const apiSale: APISale = {
           id: synced.id!,
-          customerId: synced.customerId,
+          customerId: synced.customerId ?? null,
           totalAmount: synced.totalAmount,
           status: synced.status as 'pending' | 'completed' | 'cancelled',
-          paymentMethod: synced.paymentMethod,
+          paymentMethod: synced.paymentMethod ?? null,
           saleDate: synced.saleDate,
-          notes: synced.notes,
+          notes: synced.notes ?? null,
           createdAt: synced.createdAt,
           updatedAt: synced.updatedAt,
           customerName: null,
@@ -161,12 +161,12 @@ export async function createSaleOffline(payload: CreateSalePayload): Promise<{ d
 
   const apiSale: APISale = {
     id: savedSale.id!,
-    customerId: savedSale.customerId,
+    customerId: savedSale.customerId ?? null,
     totalAmount: savedSale.totalAmount,
     status: savedSale.status as 'pending' | 'completed' | 'cancelled',
-    paymentMethod: savedSale.paymentMethod,
+    paymentMethod: savedSale.paymentMethod ?? null,
     saleDate: savedSale.saleDate,
-    notes: savedSale.notes,
+    notes: savedSale.notes ?? null,
     createdAt: savedSale.createdAt,
     updatedAt: savedSale.updatedAt,
     customerName: null,
@@ -204,12 +204,12 @@ export async function updateSaleStatusOffline(
       if (synced) {
         const apiSale: APISale = {
           id: synced.id!,
-          customerId: synced.customerId,
+          customerId: synced.customerId ?? null,
           totalAmount: synced.totalAmount,
           status: synced.status as 'pending' | 'completed' | 'cancelled',
-          paymentMethod: synced.paymentMethod,
+          paymentMethod: synced.paymentMethod ?? null,
           saleDate: synced.saleDate,
-          notes: synced.notes,
+          notes: synced.notes ?? null,
           createdAt: synced.createdAt,
           updatedAt: synced.updatedAt,
           customerName: null,
@@ -224,12 +224,12 @@ export async function updateSaleStatusOffline(
 
   const apiSale: APISale = {
     id: updatedSale.id!,
-    customerId: updatedSale.customerId,
+    customerId: updatedSale.customerId ?? null,
     totalAmount: updatedSale.totalAmount,
     status: updatedSale.status as 'pending' | 'completed' | 'cancelled',
-    paymentMethod: updatedSale.paymentMethod,
+    paymentMethod: updatedSale.paymentMethod ?? null,
     saleDate: updatedSale.saleDate,
-    notes: updatedSale.notes,
+    notes: updatedSale.notes ?? null,
     createdAt: updatedSale.createdAt,
     updatedAt: updatedSale.updatedAt,
     customerName: null,
