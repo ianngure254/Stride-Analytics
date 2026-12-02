@@ -56,19 +56,23 @@ const Inventory = ({ activeRoute, onNavigate }: PageProps) => {
 
   const fetchProducts = useCallback(async () => {
     try {
-      setLoading(true)
-      setError(null)
       const filters: { category?: string; search?: string } = {}
       if (category !== 'All') filters.category = category
       if (query) filters.search = query
       const response = await getProducts(Object.keys(filters).length > 0 ? filters : undefined)
       setProducts(response.data)
+      setError(null)
     } catch (err) {
       setError(getApiError(err))
     } finally {
       setLoading(false)
     }
   }, [category, query])
+
+  const refreshProducts = () => {
+    setLoading(true)
+    void fetchProducts()
+  }
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -80,12 +84,45 @@ const Inventory = ({ activeRoute, onNavigate }: PageProps) => {
   }, [])
 
   useEffect(() => {
-    fetchProducts()
-  }, [fetchProducts])
+    let active = true
+    const filters: { category?: string; search?: string } = {}
+    if (category !== 'All') filters.category = category
+    if (query) filters.search = query
+
+    const load = async () => {
+      try {
+        const response = await getProducts(Object.keys(filters).length > 0 ? filters : undefined)
+        if (active) {
+          setProducts(response.data)
+          setError(null)
+        }
+      } catch (err) {
+        if (active) setError(getApiError(err))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      active = false
+    }
+  }, [category, query])
 
   useEffect(() => {
-    fetchCategories()
-  }, [fetchCategories])
+    let active = true
+    const load = async () => {
+      try {
+        const response = await getCategories()
+        if (active) setCategories(['All', ...response.data.filter(Boolean)])
+      } catch {
+        // Categories are optional; leave the currently available list in place.
+      }
+    }
+    void load()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const filteredItems = useMemo(() => products, [products])
 
@@ -109,7 +146,7 @@ const Inventory = ({ activeRoute, onNavigate }: PageProps) => {
       await createProduct(data)
       addToast('Product created successfully', 'success')
       closeModal()
-      fetchProducts()
+      refreshProducts()
       fetchCategories()
     } catch (err) {
       addToast(getApiError(err), 'error')
@@ -124,7 +161,7 @@ const Inventory = ({ activeRoute, onNavigate }: PageProps) => {
       await updateProduct(id, data)
       addToast('Product updated successfully', 'success')
       closeModal()
-      fetchProducts()
+      refreshProducts()
       fetchCategories()
     } catch (err) {
       addToast(getApiError(err), 'error')
@@ -199,7 +236,10 @@ const Inventory = ({ activeRoute, onNavigate }: PageProps) => {
             <input
               className="min-h-11 rounded-lg border border-zinc-300 px-3 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setLoading(true)
+                setQuery(event.target.value)
+              }}
               placeholder="Search by item, SKU, or category"
             />
             <div className="flex flex-wrap gap-2">
@@ -207,7 +247,10 @@ const Inventory = ({ activeRoute, onNavigate }: PageProps) => {
                 <button
                   key={itemCategory}
                   type="button"
-                  onClick={() => setCategory(itemCategory)}
+                  onClick={() => {
+                    setLoading(true)
+                    setCategory(itemCategory)
+                  }}
                   className={classNames(
                     'min-h-11 rounded-lg border px-3 text-sm font-bold transition',
                     category === itemCategory ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50',

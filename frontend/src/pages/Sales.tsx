@@ -53,14 +53,13 @@ const Sales = ({ activeRoute, onNavigate }: PageProps) => {
 
   const fetchData = async () => {
     try {
-      setLoading(true)
-      setError('')
       const [salesRes, productsRes] = await Promise.all([
         getSales(),
         getProducts(),
       ])
       setSales(salesRes.data)
       setProducts(productsRes.data)
+      setError('')
     } catch (err) {
       setError(getApiError(err))
     } finally {
@@ -69,8 +68,32 @@ const Sales = ({ activeRoute, onNavigate }: PageProps) => {
   }
 
   useEffect(() => {
-    fetchData()
+    let active = true
+    const load = async () => {
+      try {
+        const [salesRes, productsRes] = await Promise.all([getSales(), getProducts()])
+        if (active) {
+          setSales(salesRes.data)
+          setProducts(productsRes.data)
+          setError('')
+        }
+      } catch (err) {
+        if (active) setError(getApiError(err))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      active = false
+    }
   }, [])
+
+  const refreshData = () => {
+    setLoading(true)
+    setError('')
+    void fetchData()
+  }
 
   const getStatusTone = (status: string): 'green' | 'gold' | 'rose' => {
     if (status === 'completed') return 'green'
@@ -122,7 +145,7 @@ const Sales = ({ activeRoute, onNavigate }: PageProps) => {
       setProductSearch('')
       setError('')
       setShowForm(false)
-      fetchData()
+      refreshData()
     } catch (err) {
       setError(getApiError(err))
     } finally {
@@ -133,7 +156,7 @@ const Sales = ({ activeRoute, onNavigate }: PageProps) => {
   const updateSaleStatusHandler = async (saleId: number, newStatus: 'pending' | 'completed' | 'cancelled') => {
     try {
       await updateSaleStatus(saleId, { status: newStatus })
-      fetchData()
+      refreshData()
     } catch (err) {
       setError(getApiError(err))
     }

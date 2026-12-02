@@ -1,5 +1,12 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
-import { getAuth, GoogleAuthProvider } from 'firebase/auth'
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth'
+
+declare global {
+  interface Window {
+    auth: Auth
+    getIdToken: () => Promise<string | null>
+  }
+}
 
 const requiredEnv = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -28,8 +35,8 @@ googleProvider.setCustomParameters({
 })
 
 if (typeof window !== 'undefined') {
-  ;(window as any).auth = auth
-  ;(window as any).getIdToken = async (): Promise<string | null> => {
+  window.auth = auth
+  window.getIdToken = async (): Promise<string | null> => {
     const user = auth.currentUser
     return user ? await user.getIdToken() : null
   }

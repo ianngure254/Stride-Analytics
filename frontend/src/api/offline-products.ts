@@ -1,4 +1,4 @@
-import { db, type Product as DBProduct } from '../lib/db';
+import { cacheServerRecords, db, type Product as DBProduct } from '../lib/db';
 import { syncService } from '../lib/sync';
 import * as productsApi from './products';
 import type { CreateProductPayload, UpdateProductPayload, UpdateStockPayload, Product as APIProduct } from './products';
@@ -31,7 +31,6 @@ export async function getProductsOffline(filters?: {
       const response = await productsApi.getProducts(filters);
       
       // Update IndexedDB with fresh data
-      await db.products.clear();
       const dbProducts: DBProduct[] = response.data.map(p => ({
         id: p.id,
         name: p.name,
@@ -47,7 +46,8 @@ export async function getProductsOffline(filters?: {
         _synced: true,
         _deleted: false
       }));
-      await db.products.bulkPut(dbProducts);
+      const replaceSynced = !filters?.category && !filters?.lowStock && !filters?.search;
+      await cacheServerRecords(db.products, dbProducts, replaceSynced);
       
       return response;
     }
@@ -470,7 +470,7 @@ export async function getCategoriesOffline(): Promise<{ data: string[] }> {
   }
 
   const products = await db.products.filter(p => !p._deleted).toArray();
-  const categories = [...new Set(products.map(p => p.category).filter(Boolean))];
+  const categories = [...new Set(products.map(p => p.category).filter((category): category is string => Boolean(category)))];
 
   return { data: categories };
 }

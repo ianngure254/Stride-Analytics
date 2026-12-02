@@ -1,4 +1,4 @@
-import { db, type Sale as DBSale } from '../lib/db';
+import { cacheServerRecords, db, type Sale as DBSale } from '../lib/db';
 import { syncService } from '../lib/sync';
 import * as salesApi from './sales';
 import type { CreateSalePayload, UpdateSaleStatusPayload, Sale as APISale } from './sales';
@@ -14,7 +14,6 @@ export async function getSalesOffline(filters?: {
       const response = await salesApi.getSales(filters);
       
       // Update IndexedDB with fresh data
-      await db.sales.clear();
       const dbSales: DBSale[] = response.data.map(s => ({
         id: s.id,
         customerId: s.customerId ?? undefined,
@@ -28,7 +27,8 @@ export async function getSalesOffline(filters?: {
         _synced: true,
         _deleted: false
       }));
-      await db.sales.bulkPut(dbSales);
+      const replaceSynced = !filters?.startDate && !filters?.endDate && filters?.customerId === undefined;
+      await cacheServerRecords(db.sales, dbSales, replaceSynced);
       
       return response;
     }

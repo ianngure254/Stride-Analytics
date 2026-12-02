@@ -1,4 +1,4 @@
-import { db, type Customer as DBCustomer } from '../lib/db';
+import { cacheServerRecords, db, type Customer as DBCustomer } from '../lib/db';
 import { syncService } from '../lib/sync';
 import * as customersApi from './customers';
 import type { CreateCustomerPayload, UpdateCustomerPayload, Customer as APICustomer } from './customers';
@@ -10,7 +10,6 @@ export async function getCustomersOffline(): Promise<{ data: APICustomer[] }> {
       const response = await customersApi.getCustomers();
       
       // Update IndexedDB with fresh data
-      await db.customers.clear();
       const dbCustomers: DBCustomer[] = response.data.map(c => ({
         id: c.id,
         name: c.name,
@@ -24,7 +23,7 @@ export async function getCustomersOffline(): Promise<{ data: APICustomer[] }> {
         _synced: true,
         _deleted: false
       }));
-      await db.customers.bulkPut(dbCustomers);
+      await cacheServerRecords(db.customers, dbCustomers, true);
       
       return response;
     }
@@ -57,7 +56,7 @@ export async function createCustomerOffline(payload: CreateCustomerPayload): Pro
     email: payload.email?.trim() || '',
     phone: payload.phone?.trim() || '',
     address: payload.address?.trim() || '',
-    pendingAmount: '0',
+    pendingAmount: (payload.pendingAmount ?? 0).toString(),
     deniStatus: 'active',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

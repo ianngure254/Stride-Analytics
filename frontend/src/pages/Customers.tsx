@@ -31,10 +31,6 @@ const Customers = ({ activeRoute, onNavigate }: PageProps) => {
   const [isSaving, setIsSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
-  useEffect(() => {
-    loadCustomers()
-  }, [])
-
   const showToast = (message: string) => {
     setToast(message)
     setTimeout(() => setToast(null), 3000)
@@ -52,6 +48,24 @@ const Customers = ({ activeRoute, onNavigate }: PageProps) => {
       setIsLoading(false)
     }
   }
+
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      try {
+        const response = await getCustomersOffline()
+        if (active) setCustomerList(response.data)
+      } catch (err) {
+        if (active) setLoadError(getApiError(err))
+      } finally {
+        if (active) setIsLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleAddCustomer = async () => {
     if (!newCustomer.name.trim()) {

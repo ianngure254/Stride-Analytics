@@ -91,9 +91,28 @@ export interface SyncQueue {
   id?: number;
   tableName: string;
   operation: 'create' | 'update' | 'delete';
-  data: any;
+  data: unknown;
   timestamp: string;
   retryCount: number;
+}
+
+export async function cacheServerRecords<T extends { id?: number; _synced?: boolean }>(
+  table: Table<T>,
+  records: T[],
+  replaceSynced = false
+): Promise<void> {
+  const existingRecords = await table.toArray();
+  const unsyncedIds = new Set(
+    existingRecords
+      .filter(record => record._synced === false && record.id !== undefined)
+      .map(record => record.id!)
+  );
+
+  if (replaceSynced) {
+    await table.filter(record => record._synced === true).delete();
+  }
+
+  await table.bulkPut(records.filter(record => record.id === undefined || !unsyncedIds.has(record.id)));
 }
 
 export class POSDatabase extends Dexie {

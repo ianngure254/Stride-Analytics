@@ -122,7 +122,7 @@ export function formatQuantityWithFractions(quantity: number, unit: UnitOfMeasur
   // Find matching fraction
   const fraction = FRACTIONAL_QUANTITIES.find(f => f.value === decimalPart);
   
-  let quantityStr = '';
+  let quantityStr: string;
   if (wholePart > 0 && fraction) {
     quantityStr = `${wholePart} ${fraction.display}`;
   } else if (wholePart > 0 && !fraction) {

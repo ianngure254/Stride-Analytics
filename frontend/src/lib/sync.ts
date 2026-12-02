@@ -1,7 +1,21 @@
 import { db, type SyncQueue } from './db';
 import { getAuthToken } from '../pages/Firebase/authHelpers';
+import type { Table } from 'dexie';
+import type { Credit, Customer, Payment, Product, Sale, SaleItem } from './db';
 
 type TableName = 'products' | 'customers' | 'sales' | 'saleItems' | 'payments' | 'credits';
+type SyncPayload = Record<string, unknown> & { id: number };
+type SyncEntity = { id?: number; updatedAt?: string; _synced?: boolean };
+
+const isSyncPayload = (value: unknown): value is SyncPayload =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  'id' in value &&
+  typeof value.id === 'number';
+
+const isTableName = (value: string): value is TableName =>
+  ['products', 'customers', 'sales', 'saleItems', 'payments', 'credits'].some(name => name === value);
 
 class SyncService {
   private isOnline: boolean = navigator.onLine;
@@ -102,21 +116,27 @@ class SyncService {
 
   private async processQueueItem(item: SyncQueue): Promise<void> {
     const { tableName, operation, data } = item;
+    if (!isTableName(tableName)) {
+      throw new Error(`Unknown sync table: ${tableName}`);
+    }
+    if (!isSyncPayload(data)) {
+      throw new Error(`Invalid sync data for ${tableName}`);
+    }
 
     switch (operation) {
       case 'create':
-        await this.createServerRecord(tableName as TableName, data);
+        await this.createServerRecord(tableName, data);
         break;
       case 'update':
-        await this.updateServerRecord(tableName as TableName, data);
+        await this.updateServerRecord(tableName, data);
         break;
       case 'delete':
-        await this.deleteServerRecord(tableName as TableName, data);
+        await this.deleteServerRecord(tableName, data);
         break;
     }
   }
 
-  private async createServerRecord(tableName: TableName, data: any): Promise<void> {
+  private async createServerRecord(tableName: TableName, data: SyncPayload): Promise<void> {
     const token = await getAuthToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -132,21 +152,25 @@ class SyncService {
       throw new Error(error.error || 'Failed to create record on server');
     }
 
-    const result = await response.json();
+    const result: unknown = await response.json();
+    if (!isSyncPayload(result)) {
+      throw new Error('Invalid create response from server');
+    }
     
-    // Update local record with server ID
-    const table = db[tableName as keyof typeof db] as any;
-    await table.update(data.id, { id: result.id, _synced: true });
+    await this.markRecordSynced(tableName, data.id);
 
     // If this was a sale with items, mark items as synced too
-    if (tableName === 'sales' && data.items && Array.isArray(data.items)) {
-      for (const item of data.items) {
-        await db.saleItems.update(item.id, { saleId: result.id, _synced: true });
+    if (tableName === 'sales' && Array.isArray(data.items)) {
+      const items: unknown[] = data.items;
+      for (const item of items) {
+        if (isSyncPayload(item)) {
+          await db.saleItems.update(item.id, { saleId: result.id, _synced: true });
+        }
       }
     }
   }
 
-  private async updateServerRecord(tableName: TableName, data: any): Promise<void> {
+  private async updateServerRecord(tableName: TableName, data: SyncPayload): Promise<void> {
     const token = await getAuthToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -162,11 +186,10 @@ class SyncService {
       throw new Error(error.error || 'Failed to update record on server');
     }
 
-    const table = db[tableName as keyof typeof db] as any;
-    await table.update(data.id, { _synced: true });
+    await this.markRecordSynced(tableName, data.id);
   }
 
-  private async deleteServerRecord(tableName: TableName, data: any): Promise<void> {
+  private async deleteServerRecord(tableName: TableName, data: SyncPayload): Promise<void> {
     const token = await getAuthToken();
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -181,8 +204,82 @@ class SyncService {
       throw new Error(error.error || 'Failed to delete record on server');
     }
 
-    const table = db[tableName as keyof typeof db] as any;
-    await table.delete(data.id);
+    await this.deleteLocalRecord(tableName, data.id);
+  }
+
+  private async markRecordSynced(tableName: TableName, id: number): Promise<void> {
+    switch (tableName) {
+      case 'products':
+        await db.products.update(id, { _synced: true });
+        return;
+      case 'customers':
+        await db.customers.update(id, { _synced: true });
+        return;
+      case 'sales':
+        await db.sales.update(id, { _synced: true });
+        return;
+      case 'saleItems':
+        await db.saleItems.update(id, { _synced: true });
+        return;
+      case 'payments':
+        await db.payments.update(id, { _synced: true });
+        return;
+      case 'credits':
+        await db.credits.update(id, { _synced: true });
+        return;
+    }
+  }
+
+  private async deleteLocalRecord(tableName: TableName, id: number): Promise<void> {
+    switch (tableName) {
+      case 'products':
+        await db.products.delete(id);
+        return;
+      case 'customers':
+        await db.customers.delete(id);
+        return;
+      case 'sales':
+        await db.sales.delete(id);
+        return;
+      case 'saleItems':
+        await db.saleItems.delete(id);
+        return;
+      case 'payments':
+        await db.payments.delete(id);
+        return;
+      case 'credits':
+        await db.credits.delete(id);
+        return;
+    }
+  }
+
+  private async upsertServerRecords<T extends SyncEntity>(
+    table: Table<T>,
+    data: unknown
+  ): Promise<void> {
+    if (!Array.isArray(data)) {
+      throw new Error('Invalid sync data from server');
+    }
+
+    for (const value of data as unknown[]) {
+      if (!isSyncPayload(value)) {
+        continue;
+      }
+
+      const record = value as T;
+      const existing = await table.get(record.id!);
+      if (existing) {
+        if (
+          record.updatedAt &&
+          existing.updatedAt &&
+          new Date(record.updatedAt) > new Date(existing.updatedAt)
+        ) {
+          await table.put({ ...record, _synced: true });
+        }
+      } else {
+        await table.put({ ...record, _synced: true });
+      }
+    }
   }
 
   private async pullFromServer(): Promise<void> {
@@ -197,24 +294,26 @@ class SyncService {
         const response = await fetch(`/api/sync/${tableName}?sync=true`, { headers });
         if (!response.ok) continue;
 
-        const serverData = await response.json();
-        const table = db[tableName as keyof typeof db] as any;
-
-        // Upsert data from server
-        for (const record of serverData) {
-          try {
-            const existing = await table.get(record.id);
-            if (existing) {
-              // Only update if server version is newer
-              if (new Date(record.updatedAt) > new Date(existing.updatedAt)) {
-                await table.put({ ...record, _synced: true });
-              }
-            } else {
-              await table.put({ ...record, _synced: true });
-            }
-          } catch (error) {
-            console.error(`Failed to upert record in ${tableName}:`, error);
-          }
+        const serverData: unknown = await response.json();
+        switch (tableName) {
+          case 'products':
+            await this.upsertServerRecords<Product>(db.products, serverData);
+            break;
+          case 'customers':
+            await this.upsertServerRecords<Customer>(db.customers, serverData);
+            break;
+          case 'sales':
+            await this.upsertServerRecords<Sale>(db.sales, serverData);
+            break;
+          case 'saleItems':
+            await this.upsertServerRecords<SaleItem>(db.saleItems, serverData);
+            break;
+          case 'payments':
+            await this.upsertServerRecords<Payment>(db.payments, serverData);
+            break;
+          case 'credits':
+            await this.upsertServerRecords<Credit>(db.credits, serverData);
+            break;
         }
       } catch (error) {
         console.error(`Failed to pull ${tableName}:`, error);
